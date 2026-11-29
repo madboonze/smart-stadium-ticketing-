@@ -1,5 +1,6 @@
 package com.smartstadium.service;
 
+import com.smartstadium.auth.EmailValidator;
 import com.smartstadium.domain.user.Account;
 import com.smartstadium.domain.user.UserRole;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,7 +33,7 @@ public class AccountService {
         if (fullName == null || fullName.isBlank()) {
             throw new IllegalArgumentException("Full name is required.");
         }
-        if (email == null || !email.matches("^[^@\\\\s]+@[^@\\\\s]+\\\\.[^@\\\\s]+$")) {
+        if (!EmailValidator.isValid(email)) {
             throw new IllegalArgumentException("A valid email address is required.");
         }
         if (password == null || password.length() < 8 || password.length() > 72) {

@@ -1,5 +1,11 @@
 package com.smartstadium.service;
 
+import com.smartstadium.domain.booking.Booking;
+import com.smartstadium.domain.match.Match;
+import com.smartstadium.domain.user.User;
+import com.smartstadium.service.bowl.BowlBlueprint;
+import com.smartstadium.service.bowl.DemoCrowd;
+import com.smartstadium.service.bowl.SeatingArea;
 import com.smartstadium.domain.seat.Seat;
 import com.smartstadium.domain.seat.SeatCategory;
 import com.smartstadium.domain.stadium.Section;
@@ -206,6 +212,30 @@ public class SeatInventoryService {
     }
 
     /**
+     * Books several seats as one operation: every seat is checked before any seat changes,
+     * so a request that includes a taken seat books nothing.
+     *
+     * @return the confirmed booking
+     * @throws IllegalArgumentException if a seat does not exist in that stadium
+     * @throws IllegalStateException    if any seat is no longer available
+     */
+    public synchronized Booking book(User customer, Match match, String stadiumId, List<String> seatIds) {
+        List<Seat> wanted = seatIds.stream().distinct()
+                .map(seatId -> findSeat(stadiumId, seatId)
+                        .orElseThrow(() -> new IllegalArgumentException("Seat not found: " + seatId)))
+                .toList();
+        for (Seat seat : wanted) {
+            if (!seat.isAvailable()) {
+                throw new IllegalStateException("Seat " + seat.getLabel() + " has just been taken.");
+            }
+        }
+        Booking booking = new Booking(customer, match, wanted);
+        booking.confirm();
+        wanted.forEach(store::updateSeatStatus);
+        return booking;
+    }
+
+    /**
      * Applies a status transition and writes it. The domain object decides whether the
      * transition is legal, so an invalid one throws before anything is saved.
      */
@@ -233,67 +263,20 @@ public class SeatInventoryService {
     // --- demo bowl ------------------------------------------------------------------
 
     /**
-     * Builds one fully seated stadium so the seat map and the booking flow have realistic
-     * inventory to work against before the database module lands.
-     *
-     * <p>It is registered through {@link AdminCatalogService}, so it shows up in the admin
-     * APIs alongside anything an administrator creates by hand. The original demo fixture
-     * in {@link DemoDataService} is left exactly as it is.</p>
-     *
-     * <p>Set {@code smartstadium.inventory.seed-demo-bowl=false} to start with no seeded
-     * inventory at all.</p>
+     * Builds the demo stadium from {@link BowlBlueprint}. This runs once, on the first start
+     * with an empty database, and takes a few seconds because every seat is saved.
      */
     private void seedDemoBowl() {
         Stadium stadium = catalog.createStadium("Dubai Grand Arena", "Dubai");
 
-        for (StandBlueprint blueprint : BOWL) {
-            Stand stand = catalog.addStand(stadium.getId(), blueprint.standName());
-            for (SectionBlueprint section : blueprint.sections()) {
-                createSection(
-                        stadium.getId(),
-                        stand.getId(),
-                        section.code(),
-                        section.name(),
-                        section.category(),
-                        section.basePrice(),
-                        section.rowCount(),
-                        section.seatsPerRow());
+        BowlBlueprint.create().forEach((zone, areas) -> {
+            Stand stand = catalog.addStand(stadium.getId(), zone.displayName());
+            for (SeatingArea area : areas) {
+                Section section = area.toSection();
+                DemoCrowd.fill(zone, section);
+                stand.addSection(section);
+                store.persistSection(stand.getId(), section, stand.getSections().size() - 1);
             }
-        }
+        });
     }
-
-    private record SectionBlueprint(String code, String name, SeatCategory category,
-                                    BigDecimal basePrice, int rowCount, int seatsPerRow) {}
-
-    private record StandBlueprint(String standName, List<SectionBlueprint> sections) {}
-
-    private static final List<StandBlueprint> BOWL = List.of(
-            new StandBlueprint("North Stand", List.of(
-                    new SectionBlueprint("N1", "North Lower Tier", SeatCategory.REGULAR,
-                            new BigDecimal("150"), 12, 24),
-                    new SectionBlueprint("N2", "North Upper Tier", SeatCategory.PREMIUM,
-                            new BigDecimal("320"), 8, 24),
-                    new SectionBlueprint("N3", "North Executive Box", SeatCategory.VIP,
-                            new BigDecimal("600"), 4, 16))),
-            new StandBlueprint("South Stand", List.of(
-                    new SectionBlueprint("S1", "South Lower Tier", SeatCategory.REGULAR,
-                            new BigDecimal("150"), 12, 24),
-                    new SectionBlueprint("S2", "South Upper Tier", SeatCategory.PREMIUM,
-                            new BigDecimal("320"), 8, 24),
-                    new SectionBlueprint("S3", "South Family Enclosure", SeatCategory.REGULAR,
-                            new BigDecimal("180"), 4, 16))),
-            new StandBlueprint("East Stand", List.of(
-                    new SectionBlueprint("E1", "East Lower Tier", SeatCategory.REGULAR,
-                            new BigDecimal("200"), 10, 28),
-                    new SectionBlueprint("E2", "East Club Seats", SeatCategory.PREMIUM,
-                            new BigDecimal("400"), 6, 20),
-                    new SectionBlueprint("E3", "East Hospitality", SeatCategory.VIP,
-                            new BigDecimal("750"), 3, 14))),
-            new StandBlueprint("West Stand", List.of(
-                    new SectionBlueprint("W1", "West Main Tier", SeatCategory.PREMIUM,
-                            new BigDecimal("450"), 10, 28),
-                    new SectionBlueprint("W2", "West Directors Box", SeatCategory.VIP,
-                            new BigDecimal("900"), 4, 12),
-                    new SectionBlueprint("W3", "West Media Tier", SeatCategory.REGULAR,
-                            new BigDecimal("220"), 6, 20))));
 }
