@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -67,6 +68,18 @@ public class AdminCatalogService {
         matches.put(match.getId(), match);
         store.persistMatch(match);
         return match;
+    }
+
+    public Optional<Match> findMatch(String id) {
+        return Optional.ofNullable(matches.get(id));
+    }
+
+    /** Adds or updates a match. The built-in demo match is rebuilt on start, so it is not stored. */
+    public synchronized void saveMatch(Match match) {
+        matches.put(match.getId(), match);
+        if (!"match-001".equals(match.getId())) {
+            store.persistMatch(match);
+        }
     }
 
     public List<Stadium> getStadiums() { return List.copyOf(stadiums.values()); }

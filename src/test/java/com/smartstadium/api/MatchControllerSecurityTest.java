@@ -58,7 +58,7 @@ class MatchControllerSecurityTest {
                 matchController.cancel("match-1", AUTH_HEADER));
     }
 
-    private void assertUnauthorized(Runnable operation) {
+    private void assertUnauthorized(org.junit.jupiter.api.function.Executable operation) {
         doThrow(new SecurityException("Authentication required."))
                 .when(currentAccountResolver)
                 .requireAdmin(AUTH_HEADER);

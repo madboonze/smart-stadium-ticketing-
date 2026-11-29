@@ -2,13 +2,37 @@
 
 A Java-first stadium ticketing application with an interactive 3D stadium interface.
 
+## 3D booking experience
+
+Run `mvn spring-boot:run` and open http://localhost:8080.
+
+Aerial view → stand → block → seat → ticket card (with optional skybox upgrade) → view from
+the seat → confirm → QR ticket under "My tickets". No payment is taken.
+
+The first start builds and saves 9,456 seats into `data/smart-stadium-v2.db`, so it is slower
+than later starts. An older `data/smart-stadium.db` is left untouched.
+
+**Java and JavaScript:** Java holds the model and the rules; Three.js only draws it.
+
+| OOP idea | Where to look |
+| --- | --- |
+| Abstraction, template method | `service/bowl/SeatingArea` (`toSection()`) |
+| Inheritance, polymorphism | `TierBlock` and `Skybox`; `RegularSeat`, `PremiumSeat`, `VIPSeat` |
+| Enums with behaviour | `Zone.priced()`, `Tier` |
+| Composition | `Stadium` → `Stand` → `Section` → `SeatRow` → `Seat` |
+| Encapsulated state changes | `Seat.hold()`, `Booking.confirm()` |
+
+Admin sign-in needs `SMART_STADIUM_ADMIN_EMAIL` and `SMART_STADIUM_ADMIN_PASSWORD` set before
+the server starts. Tickets are kept in memory and expire on restart; booked seats stay booked.
+The 3D view draws only sections that follow the demo codes (101–328 and SB1–SB16).
+
 ## Technology
 
 - Java 21
 - Maven
 - Spring Boot 3.5.0
 - Three.js (3D rendering only)
-- SQLite (planned in a later module)
+- SQLite
 
 The Java backend owns domain rules, seat pricing, booking rules, validation and persistence. Three.js is used only for the 3D visual layer.
 
@@ -30,7 +54,7 @@ The Java backend owns domain rules, seat pricing, booking rules, validation and 
 - Readable stadium-wide seat labels such as `N1-A-07`
 - `SeatInventoryService` for inventory management and seat lookup
 - Public read APIs for the seat map, plus an admin API to create sections
-- A seeded demo stadium with 4 stands, 12 sections and 1,978 seats
+- A seeded demo stadium with 8 zones, three tiers, 16 skyboxes and 9,456 seats
 
 **Module 6 — Database persistence** is implemented for the seat inventory:
 - SQLite via Spring Data JPA, with Flyway owning the schema
