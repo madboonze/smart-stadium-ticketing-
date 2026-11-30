@@ -340,3 +340,64 @@ This helps detect build errors and failing tests automatically.
 The project does not yet include a real payment gateway or a fully transactional multi-seat booking and seat-hold workflow.
 
 Existing limitations involving persistence, account management, ticket lifecycle, and check-in storage remain. Additional integration, security, persistence, and end-to-end testing would be required before production deployment.
+
+
+## Module 3 — Match Management
+
+Module 3 adds match creation, scheduling, lookup, stadium assignment, and controlled match-status transitions.
+
+### Features
+
+- Create and list matches; retrieve a match by ID.
+- Assign each match to a stadium.
+- Move matches through `SCHEDULED` → `ON_SALE` → `SOLD_OUT` → `COMPLETED`.
+- Cancel matches that have not completed.
+- Validate incoming requests and return consistent API errors.
+
+### Match API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/matches` | List matches |
+| GET | `/api/matches/{id}` | Retrieve one match |
+| POST | `/api/matches` | Create a match |
+| POST | `/api/matches/{id}/on-sale` | Put a scheduled match on sale |
+| POST | `/api/matches/{id}/sold-out` | Mark an on-sale match sold out |
+| POST | `/api/matches/{id}/complete` | Mark an on-sale or sold-out match completed |
+| POST | `/api/matches/{id}/cancel` | Cancel a match that has not completed |
+
+The Module 10 security layer documents match reads as public and match-creation/status changes as administrator-only. Administrative requests use a bearer token in the `Authorization` header.
+
+Example create request:
+
+```json
+{
+  "homeTeam": "Dubai Falcons",
+  "awayTeam": "Abu Dhabi United",
+  "kickoff": "2027-02-18T19:30:00",
+  "stadiumId": "stadium-001"
+}
+```
+
+`kickoff` is a local date-time without a timezone. A later deployment change should standardize the stadium timezone.
+
+The standalone Module 3 management service keeps created matches in memory, so its entries reset when the application restarts. The current README also describes Module 6 persistence for matches; the Module 3 endpoints need to use that persistence layer for those records to survive restarts.
+
+
+## Module 7 — Three.js Stadium and Seat Map
+
+Module 7 adds the customer-facing stadium page to the Spring Boot application.
+
+### Files
+
+| Path | Purpose |
+|---|---|
+| `src/main/resources/static/index.html` | Stadium and seat-selection page |
+| `src/main/resources/static/stadium.css` | Responsive styling |
+| `src/main/resources/static/stadium.js` | Stadium API loading, seat selection, and Three.js rendering |
+
+The page reads stadium, stand, seat, match, status, and price data from `GET /api/demo/stadium`. Java remains responsible for domain data and prices; Three.js is used for the 3D visual layer. Open `http://localhost:8080/` after starting the Spring Boot application to view the page.
+
+Three.js is loaded from jsDelivr, so the browser needs internet access for the 3D rendering. If the library cannot load, the page still provides the accessible seat list and selection summary.
+
+Seat selection is a front-end preview. The page does not hold seats or create bookings; it can be connected to the Module 5 booking workflow when that API is available.
