@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Stadium: booking confirmed</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/checkout.css">
+  <script type="module" src="/confirmation.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/dashboard.html">Smart Stadium</a>
+    <nav aria-label="Main">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/">Book seats</a>
+      <a href="/tickets.html">My bookings</a>
+      <a href="#" id="logout">Sign out</a>
+    </nav>
+  </header>
+  <div class="stripe"></div>
+
+  <main>
+    <ol class="steps">
+      <li class="done">Choose seats</li>
+      <li class="done">Review</li>
+      <li class="done">Pay</li>
+      <li class="now">Ticket</li>
+    </ol>
+
+    <p class="muted" id="status" role="status">Loading your tickets…</p>
+
+    <div id="wrap" hidden>
+      <section class="win">
+        <h1 id="headline">You're in.</h1>
+        <p id="subline"></p>
+        <span class="ref" id="reference"></span>
+      </section>
+
+      <div class="layout">
+        <div>
+          <h2>Your tickets</h2>
+          <p class="muted">Show the QR code at the gate. Each ticket admits one person once.</p>
+          <div class="tickets" id="tickets"></div>
+        </div>
+
+        <aside class="card summary">
+          <h3>Receipt</h3>
+          <dl>
+            <div><dt>Match</dt><dd id="match">—</dd></div>
+            <div><dt>Stadium</dt><dd id="where">—</dd></div>
+            <div><dt>Kick-off</dt><dd id="kickoff">—</dd></div>
+            <div><dt>Seats</dt><dd id="seat-count">—</dd></div>
+            <div><dt>Paid with</dt><dd id="method">—</dd></div>
+            <div><dt>Transaction</dt><dd id="transaction">—</dd></div>
+          </dl>
+          <div class="total"><span>Paid</span><b id="total">—</b></div>
+          <button class="btn hot wide" type="button" id="download">Download tickets (PDF)</button>
+          <a class="btn quiet wide" href="/tickets.html">My bookings</a>
+          <a class="btn quiet wide" href="/">Book more seats</a>
+          <p class="fine">A copy of these tickets is always available under My bookings.</p>
+        </aside>
+      </div>
+    </div>
+
+    <div class="card gone" id="gone" hidden>
+      <h2 id="gone-title">Booking not found</h2>
+      <p class="muted" id="gone-text"></p>
+      <p><a class="btn hot" href="/tickets.html">My bookings</a></p>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>

@@ -28,6 +28,20 @@ public class TicketGenerator {
         return generate(booking.getId(), booking.getCreatedAt(), booking.getStatus(), booking.getTickets());
     }
 
+    /**
+     * Rebuilds one ticket that was issued earlier and saved to the database.
+     *
+     * <p>The QR payload is signed again from the same ticket id and booking reference,
+     * so it comes out identical to the original. That is what lets a ticket survive a
+     * restart without the payload itself being stored.</p>
+     */
+    public DigitalTicket rebuild(String reference, String ticketId, String seatId,
+                                 String seatLabel, java.math.BigDecimal price) {
+        BookingReference parsed = BookingReference.parse(reference);
+        return new DigitalTicket(ticketId, parsed.value(), seatId, seatLabel, price,
+                clock.instant(), signer.sign(ticketId, parsed));
+    }
+
     /** Same as {@link #generate(Booking)}, using the booking's parts directly. */
     public List<DigitalTicket> generate(String bookingId, Instant createdAt, BookingStatus status, List<Ticket> tickets) {
         if (status != BookingStatus.CONFIRMED) {

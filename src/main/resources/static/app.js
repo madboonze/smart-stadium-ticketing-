@@ -1,10 +1,12 @@
-import { $, money, when, el, api, toast, savedTickets, saveTickets } from '/common.js';
-import { place } from '/bowl.js';
+import { $, money, when, el, api, toast } from '/common.js';
+import { VENUES, WANKHEDE_NAME } from '/venues.js';
+import { requireLogin, mountUserNav, authedApi } from '/auth.js';
 
 const MAX_SEATS = 8;
 const state = {
   stadium: null, match: null, sections: new Map(), seats: new Map(), chosen: [],
-  arena: null, level: 'aerial', zone: null, code: null, seat: null
+  arena: null, level: 'aerial', zone: null, code: null, seat: null,
+  venue: VENUES.football
 };
 
 // ------------------------------------------------------------------ data from the Java API
@@ -15,7 +17,7 @@ function readStadium(data) {
   state.seats.clear();
   for (const stand of data.stands) {
     for (const section of stand.sections) {
-      if (!place(section.code)) continue;
+      if (!state.venue.place(section.code)) continue;
       const entry = { code: section.code, name: section.name, zone: stand.name, rows: section.rows, seats: [] };
       state.sections.set(section.code, entry);
       for (const row of section.rows) {
@@ -29,12 +31,12 @@ function readStadium(data) {
   }
 }
 
-const isBox = (code) => code.startsWith('SB');
-const title = (section) => (isBox(section.code) ? section.name : `Block ${section.code}`);
+const isBox = (code) => state.venue.isBox(code);
+const title = (section) => state.venue.title(section);
 const free = (list) => list.filter((s) => s.status === 'AVAILABLE');
 const cheapest = (list) => Math.min(...(free(list).length ? free(list) : list).map((s) => s.price));
 const zoneSections = (zone) => [...state.sections.values()].filter((s) => s.zone === zone);
-const gate = (zone) => zone.split(/[ -]/).filter((w) => !['Stand', 'Corner'].includes(w)).map((w) => w[0]).join('') + '3';
+const gate = (zone) => state.venue.gate(zone);
 
 /** The skybox with free chairs closest to a zone: its own first, then any. */
 function skyboxFor(zone) {
@@ -101,13 +103,19 @@ function setScreen(level, { zone = null, code = null } = {}) {
     return item;
   };
   $('legend').replaceChildren(
-    key(level === 'block' ? 'Free in this block' : 'Free', level === 'block' ? '#e4e6fa' : level === 'boxes' ? '#1b1a22' : '#d7142c'),
-    key('Taken', '#1747c9'), key('Yours', '#ff7a14'));
+    key(level === 'block' ? 'Free in this block' : 'Free', level === 'block' ? state.venue.colours.focused : level === 'boxes' ? state.venue.colours.box : state.venue.colours.free),
+    key('Taken', state.venue.colours.taken), key('Yours', '#ff7a14'));
+  $('scenic').hidden = !(level === 'aerial' && state.arena?.scenic);
 }
 
 // ------------------------------------------------------------------ moving between views
 
-function showAerial() { setScreen('aerial'); state.arena.aerial(); }
+function showAerial() {
+  setScreen('aerial');
+  state.arena.aerial();
+  $('scenic').textContent = 'Marine Drive view';
+  $('scenic').setAttribute('aria-pressed', 'false');
+}
 function showZone(zone) { setScreen('zone', { zone }); state.arena.zoneView(zone); }
 function showBlock(code) {
   setScreen('block', { zone: state.sections.get(code).zone, code });
@@ -180,7 +188,7 @@ function showTicket(seat, section, picture) {
   const box = !vip && skyboxFor(section.zone);
   const buttons = [];
   if (box && cheapest(box.seats) > seat.price) {
-    buttons.push(button(`Upgrade to skybox, +${money(cheapest(box.seats) - seat.price)}`, 'btn hot', () => showUpgrade(box)));
+    buttons.push(button(`Upgrade to ${state.venue.boxWord}, +${money(cheapest(box.seats) - seat.price)}`, 'btn hot', () => showUpgrade(box)));
   }
   buttons.push(button(vip ? 'See the view' : 'Keep my seat', buttons.length ? 'link' : 'btn hot', () => showView(seat.id)));
   pass({
@@ -260,25 +268,26 @@ async function refresh() {
 }
 
 let booking = false;
+
+/**
+ * Hands the chosen seats over to checkout.
+ *
+ * <p>Choosing seats no longer sells them. The server puts them on a ten-minute hold and
+ * creates a booking that still has to be paid for, and the customer goes to the checkout
+ * page. Tickets are issued only once a payment succeeds.</p>
+ */
 async function book() {
   const ids = marked();
   if (!ids.length || booking) return;
+  if (!state.match) return toast('No match is on sale, so these seats cannot be booked yet.');
   booking = true;
   try {
-    const tickets = await api('/api/bookings', { method: 'POST', body: { stadiumId: state.stadium.id, matchId: state.match?.id, seatIds: ids } });
-    const match = state.match ? `${state.match.homeTeam} v ${state.match.awayTeam}` : '';
-    saveTickets([...tickets.map((t) => {
-      const seat = state.seats.get(t.seatId);
-      return { ...t, match, kickoff: state.match?.kickoff, venue: state.stadium.name, zone: state.sections.get(seat.code).zone };
-    }), ...savedTickets()]);
-    state.chosen = [];
-    state.seat = null;
-    await refresh();
-    $('done-title').textContent = `You're in. ${tickets.length} seat${tickets.length > 1 ? 's' : ''} booked.`;
-    $('done-text').textContent = `Reference ${tickets[0].bookingReference}. Your QR code is on the tickets page.`;
-    renderBasket();
-    showAerial();
-    $('done').showModal();
+    const pending = await authedApi('/api/bookings', {
+      method: 'POST',
+      body: { stadiumId: state.stadium.id, matchId: state.match.id, seatIds: ids }
+    });
+    // The seats are held from here on, so leave the 3D page rather than redrawing it.
+    location.href = '/checkout.html?booking=' + encodeURIComponent(pending.bookingId);
   } catch (error) {
     toast(error.message);
     state.chosen = [];
@@ -286,7 +295,6 @@ async function book() {
     await refresh().catch(() => {});
     renderBasket();
     showAerial();
-  } finally {
     booking = false;
   }
 }
@@ -311,6 +319,13 @@ $('open-list').addEventListener('click', () => {
 $('list-block').addEventListener('change', fillSeats);
 $('list').addEventListener('close', () => { if ($('list').returnValue === 'go') pickSeat($('list-seat').value); });
 $('back').addEventListener('click', back);
+$('scenic').addEventListener('click', () => {
+  const outside = $('scenic').getAttribute('aria-pressed') !== 'true';
+  if (!outside) return showAerial();
+  state.arena.scenic();
+  $('scenic').setAttribute('aria-pressed', 'true');
+  $('scenic').textContent = 'Seat map view';
+});
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]') && state.level !== 'aerial') back(); });
 
 // ------------------------------------------------------------------ start
@@ -332,24 +347,57 @@ function build() {
   window.arena = state.arena;
 }
 
+function showSwitch(footballName, cricketName) {
+  const link = (key, label) => {
+    const node = el('a', { href: `/?venue=${key}`, textContent: label });
+    if (state.venue.key === key) node.setAttribute('aria-current', 'page');
+    return node;
+  };
+  $('venues').replaceChildren(link('football', footballName), link('wankhede', cricketName));
+  $('venues').hidden = false;
+}
+
 async function start() {
+  // Booking needs an account, so an unknown visitor is sent to the login page before
+  // the stadium is built. requireLogin redirects and returns null in that case.
+  const user = await requireLogin();
+  if (!user) return;
+  mountUserNav(user);
+
   try {
-    const venues = (await api('/api/stadiums')).filter((s) => s.capacity > 0).sort((a, b) => b.capacity - a.capacity);
-    if (!venues.length) throw new Error('No stadium has any seats yet.');
-    const [data, matches] = await Promise.all([
-      api(`/api/stadiums/${encodeURIComponent(venues[0].id)}/inventory?includeSeats=true`),
+    const [stadiums, matches] = await Promise.all([
+      api('/api/stadiums'),
       api('/api/matches').catch(() => [])
     ]);
+    const seated = stadiums.filter((s) => s.capacity > 0).sort((a, b) => b.capacity - a.capacity);
+    const wankhede = seated.find((s) => s.name === WANKHEDE_NAME);
+    const football = seated.find((s) => s !== wankhede);
+
+    // The ground comes from the match the dashboard linked to, else from the venue
+    // switch. Football stays the default.
+    const open = matches.filter((m) => m.status === 'ON_SALE');
+    const params = new URLSearchParams(location.search);
+    const wanted = open.find((m) => m.id === params.get('match'));
+    const cricket = wankhede && (wanted ? wanted.stadiumId === wankhede.id : params.get('venue') === 'wankhede');
+    const ground = cricket ? wankhede : football || wankhede;
+    if (!ground) throw new Error('No stadium has any seats yet.');
+    state.venue = ground === wankhede ? VENUES.wankhede : VENUES.football;
+    if (football && wankhede) showSwitch(football.name, wankhede.name);
+
+    const data = await api(`/api/stadiums/${encodeURIComponent(ground.id)}/inventory?includeSeats=true`);
     readStadium(data);
     if (!state.sections.size) throw new Error('This database has no bowl layout. Delete the data folder and restart the server.');
-    const open = matches.filter((m) => m.status === 'ON_SALE');
-    state.match = open.find((m) => m.stadiumId === data.id) || open[0] || null;
+    // A football page must never fall back to the cricket fixture, or the other way round.
+    state.match = wanted
+      || open.find((m) => m.stadiumId === data.id)
+      || (state.venue === VENUES.football ? open.find((m) => m.stadiumId !== wankhede?.id) : null)
+      || null;
     if (state.match) {
       $('match').textContent = `${state.match.homeTeam} v ${state.match.awayTeam}`;
       $('kickoff').textContent = `${when(state.match.kickoff)}, ${data.name}`;
     }
     await document.fonts.load('800 40px "Barlow Condensed"').catch(() => {});
-    ({ createArena } = await import('/arena.js'));
+    ({ createArena } = await import(state.venue.scene));
     build();
     setScreen('aerial');
     $('loading').textContent = '';

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Stadium: checkout</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/checkout.css">
+  <script type="module" src="/checkout.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/dashboard.html">Smart Stadium</a>
+    <nav aria-label="Main">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/">Book seats</a>
+      <a href="/tickets.html">My bookings</a>
+      <a href="#" id="logout">Sign out</a>
+    </nav>
+  </header>
+  <div class="stripe"></div>
+
+  <main>
+    <ol class="steps">
+      <li class="done">Choose seats</li>
+      <li class="now">Review</li>
+      <li>Pay</li>
+      <li>Ticket</li>
+    </ol>
+
+    <h1>Review your booking</h1>
+    <p class="muted" id="status" role="status">Loading your booking…</p>
+
+    <div class="layout" id="layout" hidden>
+      <section class="card">
+        <div class="match-head">
+          <h2 id="match">—</h2>
+          <p class="muted" id="where">—</p>
+        </div>
+
+        <div class="hold" id="hold">
+          <span>Seats held for</span>
+          <b id="countdown">—</b>
+        </div>
+
+        <h3>Your seats</h3>
+        <table class="seats">
+          <thead><tr><th>Seat</th><th>Status</th><th class="right">Price</th></tr></thead>
+          <tbody id="seats"></tbody>
+        </table>
+      </section>
+
+      <aside class="card summary">
+        <h3>Summary</h3>
+        <dl>
+          <div><dt>Reference</dt><dd id="reference">—</dd></div>
+          <div><dt>Seats</dt><dd id="seat-count">—</dd></div>
+          <div><dt>Booking fee</dt><dd>AED 0</dd></div>
+        </dl>
+        <div class="total"><span>Total</span><b id="total">—</b></div>
+        <a class="btn hot wide" id="pay" href="#">Proceed to payment</a>
+        <button class="btn quiet wide" id="give-up" type="button">Release these seats</button>
+        <p class="fine">You will not be charged until you complete payment. If the hold runs
+          out, the seats go back on sale automatically.</p>
+      </aside>
+    </div>
+
+    <div class="card gone" id="gone" hidden>
+      <h2 id="gone-title">This booking is no longer open</h2>
+      <p class="muted" id="gone-text"></p>
+      <p><a class="btn hot" href="/">Choose seats again</a>
+         <a class="btn quiet" href="/tickets.html">My bookings</a></p>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>
