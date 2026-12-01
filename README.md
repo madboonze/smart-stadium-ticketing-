@@ -1,342 +1,502 @@
 # Smart Stadium
 
-A Java-first stadium ticketing application with an interactive 3D stadium interface.
+A Java stadium ticketing platform with an interactive 3D seat picker: sign in, walk the
+bowl in 3D, see the pitch from the seat you are about to buy, pay, and get a QR ticket.
 
-## 3D booking experience
-
-Run `mvn spring-boot:run` and open http://localhost:8080.
-
-Aerial view → stand → block → seat → ticket card (with optional skybox upgrade) → view from
-the seat → confirm → QR ticket under "My tickets". No payment is taken.
-
-The first start builds and saves 9,456 seats into `data/smart-stadium-v2.db`, so it is slower
-than later starts. An older `data/smart-stadium.db` is left untouched.
-
-**Java and JavaScript:** Java holds the model and the rules; Three.js only draws it.
-
-| OOP idea | Where to look |
-| --- | --- |
-| Abstraction, template method | `service/bowl/SeatingArea` (`toSection()`) |
-| Inheritance, polymorphism | `TierBlock` and `Skybox`; `RegularSeat`, `PremiumSeat`, `VIPSeat` |
-| Enums with behaviour | `Zone.priced()`, `Tier` |
-| Composition | `Stadium` → `Stand` → `Section` → `SeatRow` → `Seat` |
-| Encapsulated state changes | `Seat.hold()`, `Booking.confirm()` |
-
-Admin sign-in needs `SMART_STADIUM_ADMIN_EMAIL` and `SMART_STADIUM_ADMIN_PASSWORD` set before
-the server starts. Tickets are kept in memory and expire on restart; booked seats stay booked.
-The 3D view draws only sections that follow the demo codes (101–328 and SB1–SB16).
-
-## Technology
-
-- Java 21
-- Maven
-- Spring Boot 3.5.0
-- Three.js (3D rendering only)
-- SQLite
-
-The Java backend owns domain rules, seat pricing, booking rules, validation and persistence. Three.js is used only for the 3D visual layer.
-
-## Current status
-
-**Module 1 — Core domain foundation** is implemented:
-- Seat hierarchy (`Seat`, `RegularSeat`, `PremiumSeat`, `VIPSeat`)
-- Encapsulation and controlled state changes
-- Pricing polymorphism
-- Stadium / stand / match / user / booking / ticket domain models
-- Interfaces for pricing and booking behavior
-- A small REST API exposing sample domain data
-- Unit tests for pricing and booking invariants
-
-**Module 2 — Stadium structure and seat inventory** is implemented:
-- Full seating hierarchy: `Stadium` → `Stand` → `Section` → `SeatRow` → `Seat`
-- `Section` carries the seat category and base price; `SeatFactory` builds the matching seat type
-- `Section.generateRows(rows, seatsPerRow)` generates individually bookable seats in one call
-- Readable stadium-wide seat labels such as `N1-A-07`
-- `SeatInventoryService` for inventory management and seat lookup
-- Public read APIs for the seat map, plus an admin API to create sections
-- A seeded demo stadium with 8 zones, three tiers, 16 skyboxes and 9,456 seats
-
-**Module 6 — Database persistence** is implemented for the seat inventory:
-- SQLite via Spring Data JPA, with Flyway owning the schema
-- Stadiums, stands, sections, rows, seats (including seat status) and matches survive restart
-- The domain classes are untouched: a separate `persistence` layer holds the entities, with
-  a mapper converting both ways
-- Real foreign keys plus a CHECK constraint that a seat has exactly one parent
-- `SeatInventoryService.holdSeat/releaseSeatHold/confirmSeatBooking/cancelSeatBooking`
-  change memory and the database together
-
-Accounts, tokens, tickets and check-ins are still in memory and reset on restart; those
-conversions are planned as separate changes so each module's author reviews their own.
-
-**Module 4 — User accounts and roles** is implemented:
-- Customer and admin registration, login and logout
-- Password hashing and bearer-token sessions
-- Role checks (customer vs admin)
-- `GET /api/auth/me` for the current account
-
-**Module 9 — Admin console (API)** is implemented:
-- Protected admin APIs to create/list stadiums, add stands, and create/list matches
-- Admin dashboard summary endpoint
-- A small admin dashboard page at `/admin.html`
-
-Both modules use in-memory stores (accounts, tokens, stadiums, matches) so they can be integrated before the database module. Data resets on server restart; see Module 6.
-## Requirements
-
-- JDK 21
-- Maven 3.9+
-- Git
-
-Check installations:
-
-```bash
-java -version
-mvn -version
-git --version
+```
+Login  →  Dashboard  →  3D stadium  →  Checkout  →  Payment  →  QR ticket  →  Gate
 ```
 
-## Run
+---
 
-From the repository root:
+## Contents
+
+1. [Running it](#running-it)
+2. [Technologies, and why](#technologies-and-why)
+3. [What the application does](#what-the-application-does)
+4. [Architecture](#architecture)
+5. [Database schema](#database-schema)
+6. [The booking and payment workflow](#the-booking-and-payment-workflow)
+7. [Payments](#payments)
+8. [Security](#security)
+9. [API reference](#api-reference)
+10. [Object-oriented design](#object-oriented-design)
+11. [Testing](#testing)
+12. [Project layout](#project-layout)
+13. [Limitations](#limitations)
+
+---
+
+## Two grounds
+
+Use the switch at the top of the 3D page. Football (Dubai Grand Arena) is the default.
+
+**Wankhede Stadium, Mumbai** has 9 stands, 75 blocks and 6 hospitality boxes (5,273 demo seats),
+laid out from the stadium's seating chart, with a Mumbai v Chennai demo match. "Marine Drive view"
+shows the neighbourhood. It is added to an existing database on the next start without touching
+football bookings.
+
+Prices are illustrative, not real ticket prices. They are set in `service/cricket/Ring.java`
+(per ring), `CricketStand.java` (per stand) and `HospitalityBox.java`.
+
+The Java plan is in `service/cricket/` (`CricketBlock` and `HospitalityBox` extend `SeatingArea`);
+the browser draws it with `wankhede.js`, `wankhede-city.js` and `wankhede-plan.js`.
+
+---
+
+## Running it
+
+### Requirements
+
+- **JDK 21** — Spring Boot 3.5 needs Java 17 or later, so Java 11 will not compile this project
+- **Maven 3.9+**
 
 ```bash
+java -version    # must report 21
+mvn -version
+```
+
+### Start
+
+```bash
+# Optional: an administrator account, created on first start if it does not exist
+export SMART_STADIUM_ADMIN_EMAIL=admin@example.com
+export SMART_STADIUM_ADMIN_PASSWORD=ChangeMe123!
+# Windows PowerShell:
+#   $env:SMART_STADIUM_ADMIN_EMAIL="admin@example.com"
+#   $env:SMART_STADIUM_ADMIN_PASSWORD="ChangeMe123!"
+
 mvn spring-boot:run
 ```
 
-Then open:
-- `http://localhost:8080/api/health`
-- `http://localhost:8080/api/demo/stadium`
-- `http://localhost:8080/api/stadiums` — stadiums with capacity and availability
-- `http://localhost:8080/api/stadiums/{stadiumId}/inventory` — stands and sections
-- `http://localhost:8080/api/stadiums/{stadiumId}/inventory?includeSeats=true` — every row and seat
+Then open **http://localhost:8080** — you will be sent to the login page.
 
-Seat inventory endpoints (Module 2):
+The **first** start builds and saves 9,456 seats into `data/smart-stadium-v2.db`, so it is
+slower than later starts.
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/stadiums` | Stadiums that can be browsed |
-| GET | `/api/stadiums/{stadiumId}/inventory` | Stands and sections with counts |
-| GET | `/api/stadiums/{stadiumId}/stands/{standId}/sections/{sectionId}` | One section with all rows and seats |
-| GET | `/api/stadiums/{stadiumId}/seats/{seatId}` | A single seat |
-| POST | `/api/admin/inventory/stadiums/{stadiumId}/stands/{standId}/sections` | Create a section and generate its seats (admin) |
+### Pages
 
-The seeded demo stadium can be switched off with
-`smartstadium.inventory.seed-demo-bowl=false`. It is only ever seeded when the database
-holds no sectioned inventory, so it is not recreated on later starts.
+| Page | Purpose |
+|---|---|
+| `/login.html` | Sign in with an email address **or** a username |
+| `/register.html` | Create an account |
+| `/forgot-password.html` | Request a reset code (printed to the server console) |
+| `/dashboard.html` | Matches, stadiums, search and filters |
+| `/` | The 3D stadium and seat picker |
+| `/checkout.html` | Review the held seats, with the hold countdown |
+| `/payment.html` | The payment portal |
+| `/confirmation.html` | QR tickets and the receipt |
+| `/tickets.html` | Booking history, PDF download, gate check-in |
+| `/profile.html` | Account details and password change |
+| `/admin.html` | Control room (administrators only) |
 
-## Database
+### First run, end to end
 
-The SQLite file lives at `data/smart-stadium.db`, which `.gitignore` excludes. Flyway
-creates the schema on first start from `src/main/resources/db/migration`.
+1. Register an account and sign in
+2. Sign in as the administrator and open `/admin.html`
+3. **Create a match**, then press **Put on sale**
+4. Back on the dashboard, press **Book now**
+5. Pick seats in 3D, confirm, and pay with `4242 4242 4242 4242`
 
-To start from scratch, stop the app and delete the file:
-
-```bash
-rm -f data/smart-stadium.db        # Windows: del data\smart-stadium.db
-```
-
-The seed inventory is rebuilt on the next start. Point somewhere else with
-`SMART_STADIUM_DB=/path/to/other.db`.
-
-Run tests:
+### Starting over
 
 ```bash
-mvn test
+rm -f data/smart-stadium-v2.db      # Windows: del data\smart-stadium-v2.db
 ```
 
-Package:
+The schema and the demo bowl are rebuilt on the next start. Point the database somewhere
+else with `SMART_STADIUM_DB=/path/to/other.db`, and switch the seeded bowl off with
+`smartstadium.inventory.seed-demo-bowl=false`.
 
-```bash
-mvn clean package
+---
+
+## Technologies, and why
+
+| Choice | Reason |
+|---|---|
+| **Java 21** | Spring Boot 3.5 requires 17+. Records, sealed types and text blocks keep the model classes short. |
+| **Spring Boot 3.5** | One dependency gives the web layer, dependency injection, validation and JPA, with no XML. |
+| **SQLite** | A single file, no server to install and no credentials to configure, so the project runs anywhere a JDK does. It is still a real SQL database with foreign keys, unique indexes and CHECK constraints. |
+| **Spring Data JPA / Hibernate** | Repository interfaces instead of hand-written JDBC, while the schema stays under our control. |
+| **Flyway** | The schema is versioned in `db/migration` and applied automatically, so no one has to run SQL by hand. |
+| **BCrypt** (`spring-security-crypto`) | Password hashing with a per-password salt and an adjustable work factor. |
+| **Three.js** | Renders the bowl. It draws only; every price, status and rule comes from Java. |
+| **OpenPDF** | PDF tickets. It is the LGPL/MPL continuation of iText 4, so it suits a project like this one, unlike the AGPL-licensed current iText. |
+
+**Deliberately not used:** a full Spring Security filter chain (bearer tokens plus explicit
+role checks are easier to read and to explain), Thymeleaf or React (the pages are plain
+modules served statically), and a QR library (the project has its own `QrCode`).
+
+### Why not MySQL
+
+MySQL would also work, and the JPA layer would barely change. SQLite was chosen because a
+marker can clone the repository and run it with no database server, no user accounts and
+no connection string to edit. Switching would mean changing the driver, the dialect and the
+URL in `application.properties`, and translating the two migrations — the Java would not
+change.
+
+---
+
+## What the application does
+
+**Accounts** — registration with full name, username, email, phone and a confirmed
+password; login by email or username; bearer-token sessions; a working "remember me";
+forgot-password with single-use, expiring codes; profile editing and password change;
+customer and administrator roles.
+
+**Browsing** — a dashboard of upcoming matches and stadiums, with live search over teams,
+stadium and city, status filters and a stadium filter, plus the cheapest available seat
+per venue.
+
+**Choosing seats** — the 3D bowl: aerial view, stand, block, individual seat, then the
+view from that seat before buying. Up to 8 seats per booking, with a keyboard-accessible
+seat list as an alternative to the 3D view.
+
+**Buying** — seats are held for 10 minutes while a PENDING booking is created; the
+customer reviews it, pays by Apple Pay, card or net banking, and the booking is confirmed
+only when the payment succeeds.
+
+**Tickets** — one per seat, each with a signed QR code, viewable on screen, downloadable
+as a PDF, and scannable at the gate (one admission per ticket).
+
+**Administration** — create stadiums, stands, sections and matches; move a match through
+its lifecycle; see every registered user, every booking and every payment attempt; watch
+seat availability per section; change the price of seats still on sale.
+
+---
+
+## Architecture
+
+```
+Browser  ── ES modules, Three.js ─────────────────────────────┐
+                                                              │  JSON over HTTP
+┌─────────────────────────────────────────────────────────────▼──────────────┐
+│ api/            REST controllers and DTOs                                   │
+│ payment/        PaymentService + three PaymentProcessor implementations      │
+│ service/        BookingService, SeatInventoryService, AccountService, …      │
+│ ticketing/      Ticket issue, QR, signing, PDF, gate check-in               │
+│ domain/         Seat, Section, Stadium, Match, Booking, Account             │
+│ persistence/    Entities, repositories, InventoryStore, InventoryMapper      │
+└─────────────────────────────────────────────▼───────────────────────────────┘
+                                       SQLite, schema owned by Flyway
 ```
 
-## Project layout
+Two rules hold the layering together:
 
-```text
-smart-stadium/
-├── src/main/java/com/smartstadium/
-│   ├── SmartStadiumApplication.java
-│   ├── api/
-│   ├── domain/
-│   │   ├── booking/
-│   │   ├── match/
-│   │   ├── seat/
-│   │   ├── stadium/
-│   │   └── user/
-│   └── service/
-├── src/test/java/com/smartstadium/
-├── docs/
-└── pom.xml
+**The domain does not know about the database.** `Seat`, `Section` and `Booking` are plain
+Java. A separate `persistence` package holds the entities, and `InventoryMapper` converts
+in both directions. The domain can be unit-tested without Spring, which is why most of the
+test suite needs no application context.
+
+**The browser does not own any rule.** Prices, availability, seat status and the payable
+amount all come from Java. The payment form cannot change what is charged: the amount is
+read from the booking, never from the request body.
+
+### Memory and the database
+
+The live seating aggregate is held in memory because the rest of the application passes
+`Seat` objects around and must see each other's changes. Every change is written to the
+database as it happens and read back on the next start. **The database is the record;
+memory is the single live copy.**
+
+---
+
+## Database schema
+
+Two migrations, both in `src/main/resources/db/migration`.
+
+### V1 — seat inventory
+
+```
+stadium ──< stand ──< section ──< seat_row ──< seat
+                 └──────────────────────────< seat   (seats attached straight to a stand)
+stadium ──< football_match
 ```
 
-## Planned modules
+`seat` carries a CHECK constraint that it has **exactly one** parent — a row or a stand,
+never both and never neither. `football_match` is named that way because `MATCH` is a
+reserved word in SQLite.
 
-1. Core domain foundation — done
-2. Stadium structure and seat inventory — done
-3. Match management
-4. User accounts and roles — done
-5. Booking workflow and temporary seat holds
-6. Database persistence — done for seat inventory; accounts and tickets pending
-7. Three.js stadium and seat-map experience
-8. Digital tickets and QR codes
-9. Admin console — done
-10. Integration, security, testing and project documentation
-## Important
+### V2 — accounts, bookings, payments
 
-This is a development starter, not a production ticketing platform. Payment processing, real authentication, persistent storage and concurrency-safe booking will be added in later modules. The demo API deliberately uses sample data.
-# Module 3 — Match Management
+```
+app_user ──< booking ──< booked_ticket >── seat
+                  ├──< payment
+                  └──< seat_hold    >── seat
+booking >── football_match
+```
 
-Add these files to the root of your existing `smart-stadium` repository, preserving the paths.
+| Table | Holds |
+|---|---|
+| `app_user` | Account, BCrypt hash, role. Unique on email and on username |
+| `booking` | PENDING → CONFIRMED / CANCELLED / EXPIRED, total, expiry |
+| `booked_ticket` | One row per seat sold, with the price actually paid |
+| `payment` | Every attempt, successful or failed |
+| `seat_hold` | Seats reserved while a customer is in the payment portal |
 
-## What this module adds
-- Match creation and scheduling
-- Stadium assignment (using the current Module 1 stadium model)
-- Match listing and lookup by ID
-- Controlled status transitions: Scheduled → On Sale → Sold Out → Completed
-- Cancellation for matches that have not completed
-- Input validation and consistent API error responses
+**Three constraints carry real weight:**
 
-## API endpoints
-- `GET /api/matches`
-- `GET /api/matches/{id}`
-- `POST /api/matches`
-- `POST /api/matches/{id}/on-sale`
-- `POST /api/matches/{id}/sold-out`
-- `POST /api/matches/{id}/complete`
-- `POST /api/matches/{id}/cancel`
+```sql
+-- A seat cannot be sold twice for the same match. Cancelled tickets are excluded,
+-- so a released seat can be sold again.
+CREATE UNIQUE INDEX idx_booked_ticket_seat_per_match
+    ON booked_ticket (match_id, seat_id) WHERE status <> 'CANCELLED';
 
-Example create request:
-```json
-{
-  "homeTeam": "Dubai Falcons",
-  "awayTeam": "Abu Dhabi United",
-  "kickoff": "2027-02-18T19:30:00",
-  "stadiumId": "stadium-001"
+-- Two customers cannot hold the same seat for the same match.
+CREATE UNIQUE INDEX idx_seat_hold_seat_per_match ON seat_hold (match_id, seat_id);
+
+-- Every transaction reference is unique.
+CREATE UNIQUE INDEX idx_payment_transaction ON payment (transaction_id);
+```
+
+The first one is the important one. The Java checks availability before holding anything,
+but that check and the write are not one atomic step, so the database has the final word.
+
+### Why values are stored as text
+
+Money is kept as the exact `BigDecimal` string and timestamps as ISO-8601 text. SQLite has
+dynamic typing and will happily turn a `NUMERIC` money column into a floating-point `REAL`,
+which loses precision on prices. Storing the string means nothing depends on how a
+particular driver or dialect handles decimals and dates.
+
+---
+
+## The booking and payment workflow
+
+```
+1. Customer picks seats in the 3D view
+2. POST /api/bookings
+      → seats move to HELD
+      → booking written as PENDING, expiring in 10 minutes
+      → one seat_hold row per seat
+3. /checkout.html — review, with a live countdown
+4. /payment.html  — choose a method and pay
+5. POST /api/payments
+      → PaymentService picks the processor for the method
+      → the attempt is recorded either way
+      ├── success → booking.confirm(): seats become BOOKED,
+      │             booked_ticket rows written, holds deleted, tickets issued
+      └── failure → booking stays PENDING, seats stay held, the customer may retry
+6. /confirmation.html — QR tickets and the receipt
+```
+
+**If the customer walks away.** A scheduled job runs every 60 seconds, finds PENDING
+bookings past their expiry, releases their seats and marks them EXPIRED. The same sweep
+runs before new seats are held, so an abandoned checkout never blocks a seat somebody is
+trying to buy now.
+
+**If the server stops mid-payment.** On startup every PENDING booking is expired and its
+seats released. Their live `Booking` objects are gone, so they could never be confirmed;
+leaving the seats held would take them off sale forever.
+
+**A ticket survives a restart without storing its QR code.** The payload is signed again
+from the saved ticket id and booking reference, which reproduces the original exactly.
+
+---
+
+## Payments
+
+Three methods behind one interface:
+
+```java
+public interface PaymentProcessor {
+    PaymentMethod method();
+    default boolean supports(PaymentMethod wanted) { return method() == wanted; }
+    PaymentResult process(PaymentRequest request);
 }
 ```
 
-The `kickoff` value is local date-time without a timezone. The API currently uses the server's local-time convention. A later deployment module should standardize the stadium timezone.
+`PaymentService` holds no payment logic. It asks each processor whether it supports the
+chosen method and hands the request to the one that does, so **a real gateway is added by
+writing one new class** and changing nothing else.
 
-## Install
-Copy the contents of this ZIP into your existing repository, allowing the included `Match.java` and `MatchStatus.java` to replace the Module 1 versions. Do not delete the rest of your project.
+| Processor | What is real | What is simulated |
+|---|---|---|
+| `CardProcessor` | Luhn checksum, expiry, brand detection, CVV length per brand | The gateway call |
+| `ApplePayProcessor` | Token shape and rejection of foreign tokens | The Apple Pay sheet |
+| `NetBankingProcessor` | Bank selection and credential checks | The bank's own page |
 
-Then run:
-```bash
-mvn test
-mvn spring-boot:run
-```
+### Test credentials
 
-Note: Matches are currently stored in memory and reset when the application restarts. Database persistence is a later module.
-# Module 7 — Stadium and Seat Map
+| Method | Input | Result |
+|---|---|---|
+| Card | `4242 4242 4242 4242`, any future expiry, any 3 digits | Succeeds |
+| Card | `4000 0000 0002 0000` | Declined by the issuer |
+| Card | `4000 0000 0000 0119` | Insufficient funds |
+| Card | `378282246310005` + 4-digit code | Succeeds (Amex) |
+| Apple Pay | **Pay with Apple Pay** | Succeeds |
+| Apple Pay | **Simulate a declined wallet** | Declined |
+| Net banking | Any bank, user id ≥ 4 characters, password `demo1234` | Succeeds |
+| Net banking | User id ending `fail` | Rejected by the bank |
 
-This module adds the customer-facing stadium page to the existing Spring Boot application.
+### What is never stored
 
-## Files
+Card numbers, security codes and banking passwords are read by the processor and dropped.
+The `payment` table holds the **brand and the last four digits** of a card, or the bank's
+name — which is what a real gateway returns and all a receipt needs. Nothing sensitive is
+logged, and no response echoes it back.
 
-- `src/main/resources/static/index.html` — stadium booking page structure
-- `src/main/resources/static/stadium.css` — responsive visual design
-- `src/main/resources/static/stadium.js` — API loading, seat selection and Three.js scene
+---
 
-## Install
+## Security
 
-Copy the `README-MODULE-7.md` file and the contents of `src` into the root of the existing repository (the folder containing `pom.xml`). Merge the `src` folders. Do not replace `pom.xml` or other modules' files.
-
-## Run
-
-From the repository root:
-
-```bash
-mvn spring-boot:run
-```
-
-Open `http://localhost:8080/`. Spring Boot serves `index.html` from `src/main/resources/static`.
-
-The page reads the existing `GET /api/demo/stadium` endpoint. Java remains responsible for domain data and prices; the browser uses Three.js only to draw the interactive stadium. Three.js is loaded from jsDelivr, so the browser needs internet access to render the 3D view. If it cannot load, the page still shows a seat list and selection summary.
-
-Seat selection is a front-end preview. The current project does not yet expose the Module 5 booking/hold endpoint, so this page does not reserve seats or create bookings. The selected total uses the prices returned by the Java API.
-
-## Module 10: Integration, Security, Testing and CI
-
-### 1. Overview
-
-Module 10 strengthens the Smart Stadium Ticketing application through improved API security, standardized error handling, automated security tests, and continuous integration using GitHub Actions.
-
-### 2. Match API Security
-
-The match-management API uses role-based access checks for administrative operations.
-
-**Public endpoints**
-- `GET /api/matches`
-- `GET /api/matches/{id}`
-
-**Administrator-only endpoints**
-- `POST /api/matches`
-- `POST /api/matches/{id}/on-sale`
-- `POST /api/matches/{id}/sold-out`
-- `POST /api/matches/{id}/complete`
-- `POST /api/matches/{id}/cancel`
-
-Administrative requests require an administrator's bearer token in the Authorization header.
-
-- HTTP 401: Authentication required.
-- HTTP 403: Administrator access required.
-
-### 3. Standardized API Error Handling
-
-The `ApiExceptionHandler` provides consistent error responses for common API failures.
-
-| HTTP Status | Description |
+| Concern | How it is handled |
 |---|---|
-| 400 | Invalid request or domain validation error |
-| 401 | Authentication required |
-| 403 | Administrator access required |
-| 404 | Requested match not found |
+| Passwords | BCrypt with a per-password salt. Only the hash is ever written |
+| Sessions | Random 256-bit bearer tokens. "Remember me" chooses `localStorage` over `sessionStorage` |
+| Brute force | `LoginAttemptService` locks an account after repeated failures |
+| Roles | `CurrentAccountResolver.requireAdmin` guards every administrative endpoint |
+| Reading someone else's booking | A booking that is not yours answers **404**, not 403, so the endpoint cannot be used to discover which ids exist |
+| Account discovery | Forgot-password answers identically whether or not the address is registered |
+| Reset codes | Single use, 30-minute expiry, removed before being spent so a double submit cannot reuse one |
+| Open redirects | The `next=` parameter after login accepts same-site paths only |
+| Amount tampering | The charge comes from the booking in the database, never from the request |
+| Ticket forgery | Each QR payload is signed with HMAC-SHA256 and compared in constant time |
+| Double admission | The gate registry marks a ticket used on the first scan |
+| Injection | JPA parameter binding throughout; the browser sets text with `textContent`, never `innerHTML` |
 
-Error responses include a timestamp, HTTP status code, error description, and explanatory message.
+---
 
-### 4. Security Testing
+## API reference
 
-`MatchControllerSecurityTest.java` contains unit tests for administrator-only match operations.
+### Public
 
-These tests verify that unauthorized operations are rejected and that the match-management service is not called when authorization fails.
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Liveness |
+| `GET` | `/api/stadiums` | Stadiums with capacity and availability |
+| `GET` | `/api/stadiums/{id}/inventory` | Stands and sections |
+| `GET` | `/api/stadiums/{id}/inventory?includeSeats=true` | Every row and seat |
+| `GET` | `/api/matches` · `/api/matches/{id}` | Matches |
+| `POST` | `/api/auth/register` · `/login` · `/logout` | Accounts |
+| `POST` | `/api/auth/forgot-password` · `/reset-password` | Password reset |
+| `POST` | `/api/tickets/check-in` | Gate scan |
 
-Run the tests using:
+### Signed in
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` · `PUT` | `/api/auth/me` | Read or update the profile |
+| `POST` | `/api/auth/change-password` | Change the password |
+| `POST` | `/api/bookings` | Hold seats, create a PENDING booking |
+| `GET` | `/api/bookings/mine` | Own booking history |
+| `GET` | `/api/bookings/{id}` | One booking, if it is yours |
+| `GET` | `/api/bookings/{id}/tickets` | Digital tickets |
+| `GET` | `/api/bookings/{id}/pdf` | Tickets as a PDF |
+| `POST` | `/api/bookings/{id}/cancel` | Release held seats |
+| `GET` | `/api/payments/methods` | Methods and banks on offer |
+| `POST` | `/api/payments` | Pay for a booking |
+
+### Administrator
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/admin/overview` | Headline numbers, including revenue |
+| `GET` | `/api/admin/users` | Everyone registered |
+| `GET` | `/api/admin/bookings` | Every booking |
+| `GET` | `/api/admin/payments` | Every payment attempt |
+| `GET` | `/api/admin/availability` | Occupancy and price per section |
+| `POST` | `/api/admin/sections/{id}/price` | Reprice seats still on sale |
+| `POST` | `/api/admin/stadiums` · `/{id}/stands` · `/matches` | Create catalogue entries |
+| `POST` | `/api/matches/{id}/on-sale` · `/sold-out` · `/complete` · `/cancel` | Match lifecycle |
+
+Errors are uniform: a timestamp, the status, the error and a message — **400** validation,
+**401** not signed in, **403** not an administrator, **404** not found, **409** a conflict
+such as a seat taken in the meantime.
+
+---
+
+## Object-oriented design
+
+| Idea | Where |
+|---|---|
+| **Abstraction** | `Seat` is abstract; `SeatingArea` defines `toSection()` as a template method |
+| **Inheritance** | `RegularSeat`, `PremiumSeat`, `VIPSeat`; `TierBlock` and `Skybox` |
+| **Polymorphism** | `calculatePrice()` per seat type; `PaymentProcessor` per payment method |
+| **Encapsulation** | Seat state changes only through `hold()`, `confirmBooking()`, `reprice()` |
+| **Composition** | `Stadium → Stand → Section → SeatRow → Seat` |
+| **Interfaces** | `Priceable`, `Bookable`, `PaymentProcessor` |
+| **Enums with behaviour** | `Zone.priced()`, `Tier`, `PaymentMethod.displayName()` |
+| **Factory** | `SeatFactory.create(category, …)` returns the matching subclass |
+| **Immutable values** | `DigitalTicket`, `BookingReference`, `PaymentResult` as records |
+
+**A worked example — repricing.** `Section.reprice(price)` changes the section's asking
+price and walks its seats, but `Seat.reprice` throws if the seat is not `AVAILABLE`. A seat
+somebody is buying, or has bought, keeps its price; the ticket already carries what was
+paid. The rule lives in the object that owns the state rather than in a service, which is
+why `SectionRepricingTest` can prove it without starting Spring.
+
+---
+
+## Testing
 
 ```bash
-mvn test
+mvn test            # unit tests
+mvn clean verify    # full build
 ```
 
-Run the complete Maven verification using:
+| Test | Covers |
+|---|---|
+| `CardProcessorTest` | Luhn, expiry edges, brand detection, CVV length, decline paths, no card number in any result |
+| `PaymentProcessorsTest` | Apple Pay tokens, net-banking credentials, one processor per method, unique transaction ids |
+| `SectionRepricingTest` | Repricing skips held and sold seats; invalid prices are refused |
+| `SeatPricingTest`, `BookingTest` | Pricing polymorphism and booking invariants |
+| `SeatInventoryTest`, `InventoryMapperTest` | Seat generation and mapping both ways |
+| `MatchLifecycleTest` | Allowed status transitions |
+| `AuthModuleTest` | Email rules, password policy, lockout and unlock |
+| `TicketModuleTest` | Reference format, signing, check-in, replay refusal |
+| `MatchControllerSecurityTest` | Administrator-only endpoints reject a customer |
 
-```bash
-mvn clean verify
+### Manual checks worth running
+
+| # | Check | Expected |
+|---|---|---|
+| 1 | Register, restart the server, sign in | Works — accounts are in the database |
+| 2 | Register the same email twice | "An account with this email already exists." |
+| 3 | Sign in with the username instead of the email | Works |
+| 4 | Open `/dashboard.html` signed out | Redirected to login, then back after signing in |
+| 5 | Book seats, then open the seat map in another browser | Those seats show as taken |
+| 6 | Pay with `4000 0000 0002 0000` | Declined; seats still held; retry succeeds |
+| 7 | Leave checkout open past the countdown | Seats released, booking EXPIRED |
+| 8 | Restart while a booking is PENDING | Booking expired on startup, seats back on sale |
+| 9 | Download the PDF | One page per seat, QR scannable |
+| 10 | Scan the same ticket twice | Second scan refused |
+| 11 | Open `/admin.html` as a customer | Sent back to the dashboard |
+| 12 | Reprice a part-sold section | Only the free seats change |
+
+---
+
+## Project layout
+
+```
+smart-stadium/
+├── src/main/java/com/smartstadium/
+│   ├── api/               controllers + dto/
+│   ├── auth/              email, password policy, lockout
+│   ├── domain/            booking/ match/ seat/ stadium/ user/
+│   ├── payment/           processors, PaymentService
+│   ├── persistence/       entity/ repository/ mapper, store
+│   ├── service/           booking, inventory, accounts, catalogue
+│   └── ticketing/         tickets, QR, signing, PDF, gate
+├── src/main/resources/
+│   ├── db/migration/      V1 inventory, V2 accounts and payments
+│   └── static/            pages, modules, Three.js, fonts
+├── src/test/java/
+└── pom.xml
 ```
 
-These are controller-level unit tests, not full end-to-end security tests.
+---
 
-### 5. Continuous Integration
+## Limitations
 
-The GitHub Actions workflow is located at `.github/workflows/ci.yml`.
-
-It automatically runs when code is pushed to the `main` branch or when a pull request targets `main`.
-
-The workflow:
-1. Checks out the repository.
-2. Sets up Java 21.
-3. Configures Maven dependency caching.
-4. Runs `mvn clean verify`.
-
-This helps detect build errors and failing tests automatically.
-
-### 6. Module 10 Deliverables
-
-- Administrator-only match-management operations.
-- Standardized API exception handling.
-- Controller-level security tests.
-- Automated Java 21 CI workflow.
-- Integration and security documentation.
-
-### 7. Current Project Limitations
-
-The project does not yet include a real payment gateway or a fully transactional multi-seat booking and seat-hold workflow.
-
-Existing limitations involving persistence, account management, ticket lifecycle, and check-in storage remain. Additional integration, security, persistence, and end-to-end testing would be required before production deployment.
+- **No real money moves.** Every processor is a labelled simulation.
+- **Tokens and reset codes live in memory**, so a restart signs everyone out. Seat
+  inventory, accounts, bookings, tickets and payments are all persisted.
+- **One writer at a time.** SQLite allows a single writer, and the connection pool is set
+  to one to match. Fine for a demonstration; a busy site would want PostgreSQL or MySQL.
+- **Seat holds are cleared on startup** rather than resumed.
+- **No email.** Reset codes are printed to the server console.
+- **The 3D view draws only the demo bowl's section codes** (101–328 and SB1–SB16). A
+  section added through the admin console appears in the seat list but not in the 3D bowl.
+- **Not production-ready.** Real payments, HTTPS, refunds and audit logging would all be
+  required first.

@@ -11,7 +11,7 @@ import java.util.UUID;
 public abstract class Seat implements Priceable {
     private final String id;
     private final String label;
-    private final BigDecimal basePrice;
+    private BigDecimal basePrice;
     private SeatStatus status;
 
     protected Seat(String id, String label, BigDecimal basePrice) {
@@ -37,6 +37,24 @@ public abstract class Seat implements Priceable {
 
     public BigDecimal getBasePrice() {
         return basePrice;
+    }
+
+    /**
+     * Changes the base price of a seat that is still on sale.
+     *
+     * <p>A seat that is held or booked keeps its price, because somebody is part way
+     * through buying it or has already paid. The price actually paid is copied onto the
+     * ticket at booking time, so a later change here can never rewrite history.</p>
+     *
+     * @throws IllegalStateException    if the seat is not available
+     * @throws IllegalArgumentException if the new price is not positive
+     */
+    public void reprice(BigDecimal newBasePrice) {
+        if (status != SeatStatus.AVAILABLE) {
+            throw new IllegalStateException(
+                    "Seat " + label + " is " + status + ", so its price cannot be changed.");
+        }
+        this.basePrice = requirePositivePrice(newBasePrice);
     }
 
     public SeatStatus getStatus() {

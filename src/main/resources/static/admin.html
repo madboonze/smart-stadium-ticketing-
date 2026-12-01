@@ -3,44 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Smart Stadium: admin</title>
+  <title>Smart Stadium: control room</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/theme.css">
   <style>
-    h1{font-size:48px;margin-bottom:14px}
-    .login{max-width:440px}
+    h1{font-size:46px;margin-bottom:4px}
+    .lede{color:var(--soft);margin:0 0 20px}
     code{background:var(--paper);padding:1px 5px;border-radius:5px;font-size:13px;overflow-wrap:anywhere}
-    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:18px}
-    .stat{border-radius:16px;padding:16px 18px;color:#fff;background:var(--tone)}
-    .stat b{display:block;font:800 46px var(--display)}
+
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:13px;margin-bottom:22px}
+    .stat{border-radius:16px;padding:15px 17px;color:#fff;background:var(--tone)}
+    .stat b{display:block;font:800 36px var(--display);line-height:1.05}
+    .stat span{font-size:13.5px;opacity:.92}
+
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+    .tab{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;
+      padding:8px 17px;font-size:14.5px;font-weight:500;cursor:pointer}
+    .tab[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+    .panel[hidden]{display:none}
+
     .forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;align-items:start}
-    .forms h2{margin-bottom:12px}
+    .forms h2{margin-bottom:12px;font-size:25px}
     .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-    .table{overflow-x:auto;margin-top:18px}
-    table{width:100%;border-collapse:collapse}
-    th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
-    td .btn{padding:6px 10px;font-size:14px;margin-right:6px}
+    .stack>*+*{margin-top:16px}
+
+    .table{overflow-x:auto;margin-top:16px}
+    table{width:100%;border-collapse:collapse;font-size:14.5px}
+    th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+    th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--soft)}
+    td .btn{padding:6px 10px;font-size:13.5px;margin-right:6px}
+    .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+      border-radius:99px;padding:3px 9px;color:#fff;background:var(--tone)}
+    .num{text-align:right}
+    .bar{height:7px;border-radius:99px;background:var(--line);overflow:hidden;min-width:70px}
+    .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--hot),var(--coral))}
+    .price-input{width:110px;padding:6px 8px;display:inline-block}
+    .empty{color:var(--soft);padding:18px 0}
+
+    .gate{max-width:640px}
+    #result{padding:14px;border-radius:12px;font:800 26px var(--display);margin-top:12px}
+    #result:empty{display:none}
+    #result.ok{background:#0b8a55;color:#fff}
+    #result.bad{background:#c4124a;color:#fff}
   </style>
   <script type="module" src="/admin.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/">Smart Stadium</a>
-    <nav aria-label="Main"><a href="/">Book seats</a><a href="/tickets.html">My tickets</a><a href="/admin.html" aria-current="page">Admin</a></nav>
+    <a class="brand" href="/dashboard.html">Smart Stadium</a>
+    <nav aria-label="Main">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/">Book seats</a>
+      <a href="/tickets.html">My bookings</a>
+      <a href="/admin.html" aria-current="page">Admin</a>
+      <a href="#" id="logout">Sign out</a>
+    </nav>
   </header>
   <div class="stripe"></div>
+
   <main>
     <h1>Control room</h1>
-    <form class="card login" id="login">
-      <label>Admin email <input name="email" type="email" required autocomplete="username"></label>
-      <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-      <button class="btn">Sign in</button>
-      <p class="error" id="login-error" role="alert"></p>
-      <p class="muted">The admin account comes from the <code>SMART_STADIUM_ADMIN_EMAIL</code> and <code>SMART_STADIUM_ADMIN_PASSWORD</code> environment variables, set before the server starts.</p>
-    </form>
+    <p class="lede" id="whoami">Loading…</p>
 
-    <div id="panel" hidden>
-      <div class="stats" id="stats"></div>
+    <div class="stats" id="stats"></div>
+
+    <div class="tabs" id="tabs" role="group" aria-label="Admin sections">
+      <button class="tab" type="button" data-panel="manage" aria-pressed="true">Manage</button>
+      <button class="tab" type="button" data-panel="bookings" aria-pressed="false">Bookings</button>
+      <button class="tab" type="button" data-panel="payments" aria-pressed="false">Payments</button>
+      <button class="tab" type="button" data-panel="users" aria-pressed="false">Users</button>
+      <button class="tab" type="button" data-panel="seating" aria-pressed="false">Seating &amp; prices</button>
+      <button class="tab" type="button" data-panel="gate" aria-pressed="false">Gate</button>
+    </div>
+
+    <!-- ---------------- manage ---------------- -->
+    <section class="panel" id="panel-manage">
       <div class="forms">
         <form class="card" id="match-form">
           <h2>Schedule a match</h2>
@@ -50,12 +87,17 @@
           <label>Stadium <select name="stadiumId" required></select></label>
           <button class="btn">Create match</button>
         </form>
+
         <form class="card" id="section-form">
           <h2>Add seats</h2>
           <label>Stand <select name="stand" required></select></label>
           <div class="two">
             <label>Code <input name="code" required pattern="[A-Za-z0-9]+" maxlength="10" placeholder="N4"></label>
-            <label>Seat type <select name="category"><option value="REGULAR">Regular</option><option value="PREMIUM">Premium</option><option value="VIP">VIP</option></select></label>
+            <label>Seat type <select name="category">
+              <option value="REGULAR">Regular</option>
+              <option value="PREMIUM">Premium</option>
+              <option value="VIP">VIP</option>
+            </select></label>
           </div>
           <label>Section name <input name="name" required maxlength="80"></label>
           <label>Base price (AED) <input name="basePrice" type="number" min="1" required></label>
@@ -65,14 +107,14 @@
           </div>
           <button class="btn">Add section</button>
         </form>
-        <div class="forms-stack">
+
+        <div class="stack">
           <form class="card" id="stadium-form">
             <h2>New stadium</h2>
             <label>Name <input name="name" required maxlength="100"></label>
             <label>City <input name="city" required maxlength="100"></label>
             <button class="btn">Create stadium</button>
           </form>
-          <br>
           <form class="card" id="stand-form">
             <h2>New stand</h2>
             <label>Stadium <select name="stadiumId" required></select></label>
@@ -81,10 +123,88 @@
           </form>
         </div>
       </div>
-      <section class="card table"><h2>Matches</h2><table><thead><tr><th>Match</th><th>Kick-off</th><th>Venue</th><th>Status</th><th>Actions</th></tr></thead><tbody id="matches"></tbody></table></section>
-      <p><button class="btn quiet" id="logout" type="button">Sign out</button></p>
-    </div>
+
+      <section class="card table">
+        <h2>Matches</h2>
+        <table>
+          <thead><tr><th>Match</th><th>Kick-off</th><th>Venue</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="matches"></tbody>
+        </table>
+      </section>
+    </section>
+
+    <!-- ---------------- bookings ---------------- -->
+    <section class="panel" id="panel-bookings" hidden>
+      <section class="card table">
+        <h2>All bookings</h2>
+        <table>
+          <thead><tr>
+            <th>Reference</th><th>Customer</th><th>Match</th><th>Seats</th>
+            <th class="num">Amount</th><th>Status</th><th>Paid with</th><th>Transaction</th><th>Booked</th>
+          </tr></thead>
+          <tbody id="bookings"></tbody>
+        </table>
+      </section>
+    </section>
+
+    <!-- ---------------- payments ---------------- -->
+    <section class="panel" id="panel-payments" hidden>
+      <section class="card table">
+        <h2>Payment transactions</h2>
+        <table>
+          <thead><tr>
+            <th>Transaction</th><th>Method</th><th class="num">Amount</th>
+            <th>Status</th><th>Detail</th><th>When</th>
+          </tr></thead>
+          <tbody id="payments"></tbody>
+        </table>
+      </section>
+    </section>
+
+    <!-- ---------------- users ---------------- -->
+    <section class="panel" id="panel-users" hidden>
+      <section class="card table">
+        <h2>Registered users</h2>
+        <table>
+          <thead><tr>
+            <th>Name</th><th>Username</th><th>Email</th><th>Phone</th>
+            <th>Role</th><th class="num">Bookings</th><th>Joined</th>
+          </tr></thead>
+          <tbody id="users"></tbody>
+        </table>
+      </section>
+    </section>
+
+    <!-- ---------------- seating ---------------- -->
+    <section class="panel" id="panel-seating" hidden>
+      <section class="card table">
+        <h2>Seat availability and prices</h2>
+        <p class="muted">Changing a price affects seats still on sale. Held and sold seats
+          keep the price they were bought at.</p>
+        <table>
+          <thead><tr>
+            <th>Stadium</th><th>Stand</th><th>Section</th><th>Type</th>
+            <th class="num">Free</th><th class="num">Capacity</th><th>Full</th><th>Base price</th>
+          </tr></thead>
+          <tbody id="seating"></tbody>
+        </table>
+      </section>
+    </section>
+
+    <!-- ---------------- gate ---------------- -->
+    <section class="panel" id="panel-gate" hidden>
+      <section class="card gate">
+        <h2>Gate check-in</h2>
+        <p class="muted">Scan a ticket's QR code, or paste the code it contains. Each
+          ticket admits one person once: a second attempt is refused, and a code that has
+          been altered fails its signature check.</p>
+        <label>Ticket code <textarea id="code" rows="3" placeholder="SST1|…"></textarea></label>
+        <button class="btn" id="checkin" type="button">Check in</button>
+        <div id="result" role="status"></div>
+      </section>
+    </section>
   </main>
+
   <div id="toast" class="toast" role="status"></div>
 </body>
 </html>

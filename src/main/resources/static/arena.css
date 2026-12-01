@@ -60,7 +60,15 @@ dialog{border:0;border-radius:18px;padding:24px;width:min(92vw,430px);color:var(
 dialog::backdrop{background:#2a050c99}
 dialog form{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 
+#scenic{cursor:pointer}
+.venues{position:fixed;top:74px;right:14px;display:flex;gap:2px;padding:5px}
+.venues[hidden]{display:none}
+.venues a{padding:5px 13px;border-radius:99px;text-decoration:none;color:var(--ink)}
+.venues a:hover{background:var(--paper)}
+.venues a[aria-current]{background:var(--ink);color:#fff}
+
 @media(max-width:720px){
+  .venues{top:auto;bottom:62px;right:auto;left:14px;font-size:13px}
   .title span{display:none}
   .where{top:118px}
   .pass{grid-template-columns:minmax(0,1fr);width:min(100%,300px);max-height:78dvh;overflow:auto}

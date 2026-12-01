@@ -31,7 +31,7 @@ public class Section {
     private final String code;
     private final String name;
     private final SeatCategory category;
-    private final BigDecimal basePrice;
+    private BigDecimal basePrice;
     private final List<SeatRow> rows = new ArrayList<>();
 
     /**
@@ -147,6 +147,33 @@ public class Section {
 
     public BigDecimal getBasePrice() {
         return basePrice;
+    }
+
+    /**
+     * Sets a new base price for this section and every seat in it that is still on sale.
+     *
+     * <p>Held and booked seats are left alone: somebody is part way through buying them
+     * or has already paid. The method reports how many seats it changed so an
+     * administrator can see that a nearly sold-out section barely moved.</p>
+     *
+     * @return the number of seats whose price changed
+     * @throws IllegalArgumentException if the new price is not positive
+     */
+    public int reprice(BigDecimal newBasePrice) {
+        Objects.requireNonNull(newBasePrice, "Section base price is required");
+        if (newBasePrice.signum() <= 0) {
+            throw new IllegalArgumentException("Section base price must be positive");
+        }
+        this.basePrice = newBasePrice;
+
+        int changed = 0;
+        for (Seat seat : getSeats()) {
+            if (seat.isAvailable()) {
+                seat.reprice(newBasePrice);
+                changed++;
+            }
+        }
+        return changed;
     }
 
     public List<SeatRow> getRows() {

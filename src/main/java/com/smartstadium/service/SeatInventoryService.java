@@ -6,6 +6,7 @@ import com.smartstadium.domain.user.User;
 import com.smartstadium.service.bowl.BowlBlueprint;
 import com.smartstadium.service.bowl.DemoCrowd;
 import com.smartstadium.service.bowl.SeatingArea;
+import com.smartstadium.service.cricket.WankhedeBlueprint;
 import com.smartstadium.domain.seat.Seat;
 import com.smartstadium.domain.seat.SeatCategory;
 import com.smartstadium.domain.stadium.Section;
@@ -73,6 +74,10 @@ public class SeatInventoryService {
     void seedIfEmpty() {
         if (seedDemoBowl && !hasSectionedInventory()) {
             seedDemoBowl();
+        }
+        // After the bowl, so an empty database still counts as empty when the bowl is checked.
+        if (seedDemoBowl) {
+            seedWankhede();
         }
     }
 
@@ -184,6 +189,33 @@ public class SeatInventoryService {
         return section;
     }
 
+    /**
+     * Sets a new base price on a section and saves it.
+     *
+     * <p>Only seats still on sale change price; held and booked seats keep theirs, which
+     * {@link Section#reprice} enforces. The whole section is rewritten afterwards so the
+     * database matches memory.</p>
+     *
+     * @return how many seats actually changed price
+     * @throws IllegalArgumentException if the stadium, stand or section is unknown, or
+     *                                  the price is not positive
+     */
+    public synchronized int repriceSection(String stadiumId, String standId, String sectionId,
+                                           BigDecimal newBasePrice) {
+        Stadium stadium = findStadium(stadiumId)
+                .orElseThrow(() -> new IllegalArgumentException("Stadium not found."));
+        Stand stand = stadium.getStands().stream()
+                .filter(candidate -> candidate.getId().equals(standId == null ? "" : standId.trim()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Stand not found in this stadium."));
+        Section section = stand.findSectionById(sectionId)
+                .orElseThrow(() -> new IllegalArgumentException("Section not found in this stand."));
+
+        int changed = section.reprice(newBasePrice);
+        store.persistSection(stand.getId(), section, stand.getSections().indexOf(section));
+        return changed;
+    }
+
     // --- seat status, memory and database together -----------------------------------
 
     /**
@@ -199,6 +231,18 @@ public class SeatInventoryService {
     /** Releases a held seat and saves the new status. */
     public synchronized Seat releaseSeatHold(String stadiumId, String seatId) {
         return changeSeat(stadiumId, seatId, Seat::releaseHold);
+    }
+
+    /**
+     * Writes a seat's current status without changing it.
+     *
+     * <p>The booking workflow changes several seats together through the {@code Booking}
+     * aggregate, which owns the transition rules. This lets it save the result without
+     * going back through the single-seat methods, which would reject a transition that
+     * has already been applied.</p>
+     */
+    public void saveSeatStatus(Seat seat) {
+        store.updateSeatStatus(seat);
     }
 
     /** Turns a held seat into a booked one and saves the new status. */
@@ -278,5 +322,43 @@ public class SeatInventoryService {
                 store.persistSection(stand.getId(), section, stand.getSections().size() - 1);
             }
         });
+    }
+
+    // --- Wankhede -------------------------------------------------------------------
+
+    /**
+     * Adds Wankhede Stadium and its demo match beside whatever is already saved. Only the
+     * stands and blocks that are missing are created, so existing bookings are left alone
+     * and a first start that was interrupted is completed on the next one.
+     */
+    private void seedWankhede() {
+        Stadium stadium = catalog.getStadiums().stream()
+                .filter(candidate -> candidate.getName().equals(WankhedeBlueprint.STADIUM_NAME))
+                .findFirst()
+                .orElseGet(() -> catalog.createStadium(
+                        WankhedeBlueprint.STADIUM_NAME, WankhedeBlueprint.CITY));
+
+        WankhedeBlueprint.create().forEach((plan, areas) -> {
+            Stand stand = stadium.getStands().stream()
+                    .filter(candidate -> candidate.getName().equals(plan.displayName()))
+                    .findFirst()
+                    .orElseGet(() -> catalog.addStand(stadium.getId(), plan.displayName()));
+            for (SeatingArea area : areas) {
+                if (stand.findSectionByCode(area.code()).isPresent()) {
+                    continue;
+                }
+                Section section = area.toSection();
+                WankhedeBlueprint.fillDemoCrowd(section);
+                stand.addSection(section);
+                store.persistSection(stand.getId(), section, stand.getSections().size() - 1);
+            }
+        });
+
+        if (catalog.findMatch(WankhedeBlueprint.MATCH_ID).isEmpty()) {
+            Match match = new Match(WankhedeBlueprint.MATCH_ID, WankhedeBlueprint.HOME_TEAM,
+                    WankhedeBlueprint.AWAY_TEAM, WankhedeBlueprint.firstBall(), stadium);
+            match.putOnSale();
+            catalog.saveMatch(match);
+        }
     }
 }

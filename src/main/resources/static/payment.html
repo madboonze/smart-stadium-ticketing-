@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Stadium: payment</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/checkout.css">
+  <script type="module" src="/payment.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/dashboard.html">Smart Stadium</a>
+    <nav aria-label="Main">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/tickets.html">My bookings</a>
+      <a href="#" id="logout">Sign out</a>
+    </nav>
+  </header>
+  <div class="stripe"></div>
+
+  <main>
+    <ol class="steps">
+      <li class="done">Choose seats</li>
+      <li class="done">Review</li>
+      <li class="now">Pay</li>
+      <li>Ticket</li>
+    </ol>
+
+    <h1>Payment</h1>
+    <p class="muted" id="status" role="status">Loading your booking…</p>
+
+    <div class="layout" id="layout" hidden>
+      <section class="card">
+        <p class="sim">
+          <b>Demonstration payment portal.</b> No money moves and no real card or banking
+          details are accepted. Card numbers, security codes and banking passwords are
+          never stored by this application.
+        </p>
+
+        <p class="notice" id="notice" role="alert"></p>
+
+        <h3 style="margin-top:0">How would you like to pay?</h3>
+        <div class="methods" id="methods">
+          <button class="method" type="button" data-method="APPLE_PAY" aria-pressed="false">
+            <b>&#63743; Apple Pay</b><small>Pay with the card in your wallet</small>
+          </button>
+          <button class="method" type="button" data-method="CARD" aria-pressed="true">
+            <b>Credit or debit card</b><small>Visa, Mastercard, Amex</small>
+          </button>
+          <button class="method" type="button" data-method="NET_BANKING" aria-pressed="false">
+            <b>Net banking</b><small>Pay from your bank account</small>
+          </button>
+        </div>
+
+        <!-- ---------------- Apple Pay ---------------- -->
+        <div class="pane" id="pane-APPLE_PAY" hidden>
+          <div class="sheet-pay">
+            <div class="logo">&#63743; Pay</div>
+            <small>Smart Stadium</small>
+            <div class="amt" id="apay-amount">—</div>
+            <small id="apay-card">Simulated device card &middot; ends 4242</small>
+            <button class="btn" type="button" id="apay-go">Pay with Apple Pay</button>
+            <button class="btn ghost" type="button" id="apay-decline">Simulate a declined wallet</button>
+          </div>
+        </div>
+
+        <!-- ---------------- Card ---------------- -->
+        <div class="pane" id="pane-CARD">
+          <form id="card-form" novalidate>
+            <label>Name on card
+              <input name="cardHolder" autocomplete="cc-name" placeholder="VEDANT SHARMA" required>
+            </label>
+            <label>Card number
+              <input name="cardNumber" inputmode="numeric" autocomplete="cc-number"
+                     placeholder="4242 4242 4242 4242" maxlength="23" required>
+            </label>
+            <div class="card-row">
+              <label>Expiry (MM/YY)
+                <input name="expiry" inputmode="numeric" autocomplete="cc-exp"
+                       placeholder="12/29" maxlength="5" required>
+              </label>
+              <label>Security code
+                <input name="cvv" inputmode="numeric" autocomplete="cc-csc"
+                       placeholder="123" maxlength="4" required>
+              </label>
+            </div>
+            <button class="btn hot wide" id="card-go">Pay now</button>
+          </form>
+          <p class="fine">
+            Test numbers: <b>4242 4242 4242 4242</b> succeeds,
+            <b>4000 0000 0002 0000</b> is declined, and
+            <b>4000 0000 0000 0119</b> reports insufficient funds.
+            Expiry: any future month. Security code: any 3 digits.
+          </p>
+        </div>
+
+        <!-- ---------------- Net banking ---------------- -->
+        <div class="pane" id="pane-NET_BANKING" hidden>
+          <h3 style="margin-top:0">Choose your bank</h3>
+          <div class="bank-grid" id="banks"></div>
+          <form id="bank-form" novalidate>
+            <label>Banking user id
+              <input name="bankUserId" autocomplete="off" placeholder="demo-user" required>
+            </label>
+            <label>Banking password
+              <input name="bankPassword" type="password" autocomplete="off"
+                     placeholder="demo1234" required>
+            </label>
+            <button class="btn hot wide" id="bank-go">Continue to bank</button>
+          </form>
+          <p class="fine">
+            Demonstration credentials: any user id of four characters or more, with the
+            password <b>demo1234</b>. A user id ending <b>fail</b> is rejected by the bank.
+          </p>
+        </div>
+      </section>
+
+      <aside class="card summary">
+        <h3>Paying for</h3>
+        <dl>
+          <div><dt>Match</dt><dd id="match">—</dd></div>
+          <div><dt>Reference</dt><dd id="reference">—</dd></div>
+          <div><dt>Seats</dt><dd id="seat-count">—</dd></div>
+        </dl>
+        <div class="hold" id="hold"><span>Seats held for</span><b id="countdown">—</b></div>
+        <div class="total"><span>Total</span><b id="total">—</b></div>
+        <p class="fine">Your seats are confirmed only once payment succeeds. If it fails
+          you can try again while the hold lasts.</p>
+        <p><a class="link-back" href="#" id="back">Back to review</a></p>
+      </aside>
+    </div>
+
+    <div class="card gone" id="gone" hidden>
+      <h2 id="gone-title">This booking is no longer open</h2>
+      <p class="muted" id="gone-text"></p>
+      <p><a class="btn hot" href="/">Choose seats again</a>
+         <a class="btn quiet" href="/tickets.html">My bookings</a></p>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>

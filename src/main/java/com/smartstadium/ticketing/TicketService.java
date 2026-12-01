@@ -28,6 +28,17 @@ public class TicketService {
         return issued;
     }
 
+    /**
+     * Rebuilds a ticket saved earlier, so a confirmed booking can still show its QR code
+     * after a restart. The ticket is registered again for gate check-in.
+     */
+    public DigitalTicket reissue(String reference, String ticketId, String seatId,
+                                 String seatLabel, BigDecimal price) {
+        DigitalTicket ticket = generator.rebuild(reference, ticketId, seatId, seatLabel, price);
+        registry.register(List.of(ticket));
+        return ticket;
+    }
+
     /** Issues sample tickets so the feature can be shown before the booking workflow is finished. */
     public List<DigitalTicket> issueDemo() {
         List<Ticket> seats = List.of(

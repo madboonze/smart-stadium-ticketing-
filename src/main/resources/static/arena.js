@@ -6,16 +6,16 @@ import { at, place, TIERS, BOX, SLOTS } from '/bowl.js';
 const RED = 0xd7142c, BLUE = 0x1747c9, WHITE = 0xe4e6fa, ORANGE = 0xff7a14, LEATHER = 0x1b1a22;
 
 /** Small seeded random generator so the park looks the same on every visit. */
-function random(seed) {
+export function random(seed) {
   return () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
 }
 
-const standard = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, ...extra });
+export const standard = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, ...extra });
 
-function canvasTexture(width, height, draw) {
+export function canvasTexture(width, height, draw) {
   const canvas = Object.assign(document.createElement('canvas'), { width, height });
   draw(canvas.getContext('2d'), width, height);
   const texture = new THREE.CanvasTexture(canvas);
@@ -54,7 +54,7 @@ function sweep(profile, fromSlot = 0, toSlot = SLOTS, u0 = 0, u1 = 1, steps = 6)
   return flat;
 }
 
-function surface(scene, geometry, material, shadows = true) {
+export function surface(scene, geometry, material, shadows = true) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = shadows;
   mesh.castShadow = shadows;
@@ -278,7 +278,7 @@ function rounded(width, height, depth) {
   return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 3 });
 }
 
-function seatShape() {
+export function seatShape() {
   const pad = new THREE.BoxGeometry(0.5, 0.12, 0.46).toNonIndexed();
   pad.translate(0, 0.32, -0.02);
   const back = rounded(0.52, 0.62, 0.1);
@@ -288,7 +288,7 @@ function seatShape() {
   return mergeGeometries([pad, back, leg]);
 }
 
-function armchairShape() {
+export function armchairShape() {
   const part = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z);
   const back = rounded(0.8, 1.15, 0.2);
   back.translate(0, 0.35, 0.22);
